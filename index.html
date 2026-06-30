@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>CFA Protected Time Tracker - CA Sopan</title>
+<style>
+  body {
+    font-family: -apple-system, "Segoe UI", Arial, sans-serif;
+    background: #f5f4ef;
+    color: #1a1a1a;
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 24px 16px 60px;
+  }
+  h1 { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
+  .sub { color: #666; font-size: 13px; margin-bottom: 20px; }
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .stat {
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 10px;
+    padding: 12px;
+  }
+  .stat p.label { font-size: 12px; color: #777; margin: 0 0 4px; }
+  .stat p.value { font-size: 22px; font-weight: 600; margin: 0; }
+  .day-row {
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin-bottom: 8px;
+  }
+  .day-row .day-title { font-size: 14px; font-weight: 600; margin: 0 0 8px; }
+  .blocks { display: flex; flex-wrap: wrap; gap: 8px; }
+  .block {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 12px;
+    cursor: pointer;
+    background: #fafafa;
+    opacity: 0.6;
+    user-select: none;
+  }
+  .block.done { opacity: 1; border-color: #444; }
+  .block.done.cfa { background: #ece9fb; border-color: #7f77dd; }
+  .block.done.firm { background: #fbe8e2; border-color: #d85a30; }
+  .block.done.gym { background: #e1f5ee; border-color: #1d9e75; }
+  .block .label { font-weight: 600; }
+  .block .time { color: #888; font-size: 11px; }
+  .actions { margin-top: 16px; display: flex; gap: 8px; }
+  button {
+    border: 1px solid #999;
+    background: #fff;
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  button:hover { background: #f0f0f0; }
+  .note { font-size: 12px; color: #777; margin-top: 16px; line-height: 1.5; }
+</style>
+</head>
+<body>
+
+<h1>CFA protected time tracker</h1>
+<p class="sub">Mon–Sat · tap a block once you've actually done it · counters update live</p>
+
+<div class="stats">
+  <div class="stat">
+    <p class="label">CFA hours this week</p>
+    <p class="value" id="cfaHours">0 / 10</p>
+  </div>
+  <div class="stat">
+    <p class="label">Gym sessions</p>
+    <p class="value" id="gymCount">0 / 5</p>
+  </div>
+  <div class="stat">
+    <p class="label">Days fully protected</p>
+    <p class="value" id="protectedDays">0 / 6</p>
+  </div>
+</div>
+
+<div id="grid"></div>
+
+<div class="actions">
+  <button id="resetBtn" type="button">Reset week</button>
+</div>
+
+<p class="note">
+  Office/client block has a hard end time (6:30 PM) by design — it's meant to stay a container, not expand to fill the day.
+  If a genuine client fire needs more time, let it eat the evening CFA block first, not the 6–8 AM one. Morning CFA stays untouchable.
+  Data is stored only in this browser tab (no localStorage) — it resets when you close the page, so log your actuals somewhere
+  permanent (Microsoft To Do, a notebook, or ask Claude to build you a trackable Excel version) if you want to see drift over months.
+</p>
+
+<script>
+const days = ["Mon","Tue","Wed","Thu","Fri","Sat"];
+const blocks = [
+  {key:"cfa_morning", label:"CFA study", time:"6:00–8:00 AM", type:"cfa"},
+  {key:"office", label:"Office / client work", time:"10:00 AM–6:30 PM", type:"firm"},
+  {key:"gym", label:"Gym", time:"7:00–8:00 PM", type:"gym"},
+  {key:"cfa_evening", label:"CFA review", time:"9:00–10:00 PM", type:"cfa"}
+];
+
+const state = {};
+days.forEach(d => { state[d] = {}; blocks.forEach(b => state[d][b.key] = false); });
+
+function render(){
+  const grid = document.getElementById('grid');
+  grid.innerHTML = '';
+  days.forEach(d => {
+    const row = document.createElement('div');
+    row.className = 'day-row';
+
+    const title = document.createElement('p');
+    title.className = 'day-title';
+    title.textContent = d;
+    row.appendChild(title);
+
+    const blocksWrap = document.createElement('div');
+    blocksWrap.className = 'blocks';
+
+    blocks.forEach(b => {
+      const done = state[d][b.key];
+      const pill = document.createElement('div');
+      pill.className = 'block ' + b.type + (done ? ' done' : '');
+      pill.innerHTML = `<span class="label">${b.label}</span><span class="time">${b.time}</span>`;
+      pill.onclick = () => { state[d][b.key] = !state[d][b.key]; render(); };
+      blocksWrap.appendChild(pill);
+    });
+
+    row.appendChild(blocksWrap);
+    grid.appendChild(row);
+  });
+
+  let cfaH = 0, gym = 0, protectedDays = 0;
+  days.forEach(d => {
+    const cfaDone = ['cfa_morning','cfa_evening'].filter(k => state[d][k]).length;
+    cfaH += cfaDone;
+    if (state[d].gym) gym++;
+    if (state[d].cfa_morning && state[d].cfa_evening && state[d].gym) protectedDays++;
+  });
+  document.getElementById('cfaHours').textContent = cfaH + ' / 10';
+  document.getElementById('gymCount').textContent = gym + ' / 5';
+  document.getElementById('protectedDays').textContent = protectedDays + ' / 6';
+}
+
+render();
+
+document.getElementById('resetBtn').onclick = () => {
+  days.forEach(d => blocks.forEach(b => state[d][b.key] = false));
+  render();
+};
+</script>
+
+</body>
+</html>
